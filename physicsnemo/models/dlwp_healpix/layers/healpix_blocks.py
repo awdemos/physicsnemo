@@ -356,8 +356,8 @@ class DoubleConvNeXtBlock(torch.nn.Module):
         super().__init__()
 
         if in_channels == int(latent_channels):
-            self.skip_module1 = (
-                lambda x: x
+            self.skip_module1 = lambda x: (
+                x
             )  # Identity-function required in forward pass
         else:
             self.skip_module1 = geometry_layer(
@@ -369,8 +369,8 @@ class DoubleConvNeXtBlock(torch.nn.Module):
                 enable_healpixpad=enable_healpixpad,
             )
         if out_channels == int(latent_channels):
-            self.skip_module2 = (
-                lambda x: x
+            self.skip_module2 = lambda x: (
+                x
             )  # Identity-function required in forward pass
         else:
             self.skip_module2 = geometry_layer(
