@@ -182,23 +182,63 @@ def download_from_url(
         if fpath.suffix in [".tar", ".gz", ".tgz"]:
             logger.info(f"Extracting tar archive {fpath}...")
             with tarfile.open(fpath, "r:*") as archive:
-                # Safely extract while supporting Python versions < 3.12 that lack the
-                # ``filter`` keyword.  Starting with 3.12, ``filter="data"`` is the
-                # recommended way to avoid unsafe members;
-                extract_kwargs = dict(
-                    path=root,
-                )
-                if "filter" in archive.extractall.__code__.co_varnames:
-                    extract_kwargs["filter"] = "data"
-                archive.extractall(**extract_kwargs)  # noqa: S202
+                _safe_extract(archive, root)
                 names = ", ".join(archive.getnames())
             logger.info(f"Extracted files: {names}")
         elif fpath.suffix == ".zip":
             logger.info(f"Extracting zip archive {fpath}...")
             with zipfile.ZipFile(fpath, "r") as z:
-                z.extractall(path=root)
+                _safe_extract_zip(z, root)
                 names = ", ".join(z.namelist())
             logger.info(f"Extracted files: {names}")
+
+
+def _safe_extract(archive, dest):
+    """Extract only safe tar members into dest.
+
+    Rejects absolute paths, traversal outside ``dest``, symlinks, links,
+    and device/special files.
+    """
+    members = []
+    dest_real = os.path.realpath(dest)
+    for member in archive.getmembers():
+        if member.issym() or member.islnk() or member.isdev():
+            continue
+        target = os.path.realpath(os.path.join(dest, member.name))
+        if not target.startswith(dest_real + os.sep):
+            continue
+        members.append(member)
+    kwargs = {"members": members, "path": dest}
+    if "filter" in archive.extractall.__code__.co_varnames:
+        kwargs["filter"] = "data"
+    archive.extractall(**kwargs)
+
+
+def _safe_extract_zip(archive, dest):
+    """Extract only safe zip entries into dest.
+
+    Rejects traversal outside ``dest`` and unusual POSIX file types that may
+    represent symlinks or devices.
+    """
+    members = []
+    dest_real = os.path.realpath(dest)
+    for info in archive.infolist():
+        if info.is_dir():
+            continue
+        if info.create_system == 3 and (info.external_attr >> 28) in (
+            4,
+            6,
+            8,
+            10,
+            12,
+            14,
+        ):
+            continue
+        target = os.path.realpath(os.path.join(dest, info.filename))
+        if not target.startswith(dest_real + os.sep):
+            continue
+        members.append(info)
+    archive.extractall(dest, members)
 
 
 def download_from_zenodo_record(
