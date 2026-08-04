@@ -15,7 +15,7 @@
 # limitations under the License.
 
 import copy
-from typing import Callable, Optional, Union
+from typing import Callable, Union
 
 import torch
 from torch import Tensor
@@ -247,41 +247,3 @@ def _get_activation_fn(activation: str) -> Callable[[Tensor], Tensor]:
     raise RuntimeError(f"activation should be relu/gelu, not {activation}")
 
 
-def _detect_is_causal_mask(
-    mask: Optional[Tensor],
-    is_causal: Optional[bool] = None,
-    size: Optional[int] = None,
-) -> bool:
-    """Return whether the given attention mask is causal."""
-    # Prevent type refinement
-    make_causal = is_causal is True
-
-    if is_causal is None and mask is not None:
-        sz = size if size is not None else mask.size(-2)
-        # ruff: noqa: F821
-        causal_comparison = _generate_square_subsequent_mask(
-            sz, device=mask.device, dtype=mask.dtype
-        )
-
-        # Do not use `torch.equal` so we handle batched masks by
-        # broadcasting the comparison.
-        if mask.size() == causal_comparison.size():
-            make_causal = bool((mask == causal_comparison).all())
-        else:
-            make_causal = False
-
-    return make_causal
-
-
-def _get_seq_len(src: Tensor, batch_first: bool) -> Optional[int]:
-    if src.is_nested:
-        return None
-    else:
-        src_size = src.size()
-        if len(src_size) == 2:
-            # unbatched: S, E
-            return src_size[0]
-        else:
-            # batched: B, S, E if batch_first else S, B, E
-            seq_len_pos = 1 if batch_first else 0
-            return src_size[seq_len_pos]
